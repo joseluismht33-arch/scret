@@ -1,0 +1,390 @@
+-- Secret.lua
+-- Script "Secret" — coleção de utilitários em Lua (menu interativo)
+-- Funciona com Lua 5.1+ (utiliza apenas bibliotecas padrão)
+-- Autor: ChatGPT (exemplo educativo)
+-- Uso: lua Secret.lua
+
+-- -----------------------
+-- Utilitários e helpers
+-- -----------------------
+
+local Secret = {}
+Secret.version = "1.0"
+math.randomseed(os.time() + (os.time()%1000))
+
+local function input(prompt)
+    io.write(prompt or "")
+    io.flush()
+    return io.read()
+end
+
+local function trim(s)
+    if not s then return s end
+    return (s:gsub("^%s*(.-)%s*$", "%1"))
+end
+
+local function pause()
+    io.write("\nPressione ENTER para continuar...")
+    io.flush()
+    io.read()
+end
+
+local function clear_screen()
+    local sep = package.config:sub(1,1) -- '\' on Windows, '/' on Unix
+    if sep == "\\" then
+        os.execute("cls")
+    else
+        os.execute("clear")
+    end
+end
+
+-- Safe tonumber wrapper
+local function tonumber(s)
+    if not s then return nil end
+    local n = tonumber(s)
+    return n
+end
+
+-- -----------------------
+-- System Info
+-- -----------------------
+function Secret.system_info()
+    print("=== Secret - Informações do sistema ===")
+    print("Versão do script: " .. Secret.version)
+    print("Data/hora: " .. os.date("%Y-%m-%d %H:%M:%S"))
+    -- Tentativa de detectar sistema via package.config
+    local sep = package.config:sub(1,1)
+    if sep == "\\" then
+        print("Sistema: Windows (provável)")
+    else
+        print("Sistema: Unix-like (provável)")
+    end
+    -- Hostname (se disponível)
+    local hostname = nil
+    local ok, popen = pcall(io.popen, "hostname")
+    if ok and popen then
+        local h = popen:read("*l")
+        popen:close()
+        if h and h ~= "" then
+            hostname = h
+        end
+    end
+    if hostname then print("Hostname: " .. hostname) end
+end
+
+-- -----------------------
+-- Calculator
+-- -----------------------
+function Secret.calculator()
+    print("=== Calculadora Secret ===")
+    print("Operações: +  -  *  /  ^ (potência)")
+    local a = tonumber(trim(input("Digite o primeiro número: ")))
+    if not a then print("Entrada inválida.") return end
+    local op = trim(input("Operador: "))
+    local b = tonumber(trim(input("Digite o segundo número: ")))
+    if not b then print("Entrada inválida.") return end
+    local result
+    if op == "+" then result = a + b
+    elseif op == "-" then result = a - b
+    elseif op == "*" or op == "x" then result = a * b
+    elseif op == "/" then
+        if b == 0 then print("Erro: divisão por zero!") return end
+        result = a / b
+    elseif op == "^" then result = a ^ b
+    else print("Operador desconhecido.") return end
+    print(("Resultado: %s %s %s = %s"):format(a, op, b, result))
+end
+
+-- -----------------------
+-- File operations
+-- -----------------------
+local function list_files()
+    print("=== Listar arquivos ===")
+    local sep = package.config:sub(1,1)
+    local cmd = sep == "\\" and "dir /b" or "ls -la"
+    local p = io.popen(cmd)
+    if not p then
+        print("Não foi possível listar arquivos (popen indisponível).")
+        return
+    end
+    for line in p:lines() do
+        print(line)
+    end
+    p:close()
+end
+
+local function read_file()
+    local path = trim(input("Caminho do arquivo para ler: "))
+    if path == "" then print("Caminho vazio.") return end
+    local f, err = io.open(path, "r")
+    if not f then print("Erro ao abrir arquivo: " .. (err or "desconhecido")) return end
+    local content = f:read("*all")
+    f:close()
+    print("--- Início do arquivo ---")
+    print(content)
+    print("--- Fim do arquivo ---")
+end
+
+local function write_file()
+    local path = trim(input("Caminho do arquivo para salvar (escrever): "))
+    if path == "" then print("Caminho vazio.") return end
+    local text = input("Texto a gravar (linha única). Para múltiplas linhas, use \\n no texto):\n")
+    local f, err = io.open(path, "w")
+    if not f then print("Erro ao abrir para escrita: " .. (err or "desconhecido")) return end
+    text = text:gsub("\\n", "\n")
+    f:write(text)
+    f:close()
+    print("Arquivo salvo com sucesso.")
+end
+
+local function append_file()
+    local path = trim(input("Caminho do arquivo para anexar: "))
+    if path == "" then print("Caminho vazio.") return end
+    local text = input("Texto a anexar (use \\n para quebra de linha):\n")
+    local f, err = io.open(path, "a")
+    if not f then print("Erro ao abrir para anexar: " .. (err or "desconhecido")) return end
+    text = text:gsub("\\n", "\n")
+    f:write(text)
+    f:close()
+    print("Texto anexado com sucesso.")
+end
+
+-- -----------------------
+-- Password generator
+-- -----------------------
+function Secret.password_generator()
+    print("=== Gerador de Senhas Secret ===")
+    local len = tonumber(trim(input("Comprimento da senha (ex: 12): "))) or 12
+    if len <= 0 then print("Comprimento inválido."); return end
+    local use_upper = trim(input("Incluir letras maiúsculas? (s/n): ")):lower():sub(1,1) == "s"
+    local use_digits = trim(input("Incluir dígitos? (s/n): ")):lower():sub(1,1) == "s"
+    local use_symbols = trim(input("Incluir símbolos? (s/n): ")):lower():sub(1,1) == "s"
+    local lowercase = "abcdefghijklmnopqrstuvwxyz"
+    local uppercase = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    local digits = "0123456789"
+    local symbols = "!@#$%&*()-_=+[]{};:,.<>/?"
+    local pool = lowercase
+    if use_upper then pool = pool .. uppercase end
+    if use_digits then pool = pool .. digits end
+    if use_symbols then pool = pool .. symbols end
+    if #pool == 0 then pool = lowercase end
+    local res = {}
+    for i = 1, len do
+        local index = math.random(1, #pool)
+        res[i] = pool:sub(index, index)
+    end
+    local password = table.concat(res)
+    print("Senha gerada: " .. password)
+end
+
+-- -----------------------
+-- Caesar cipher (simples)
+-- -----------------------
+local function caesar_shift_char(c, shift)
+    local byte = string.byte(c)
+    -- A-Z
+    if byte >= 65 and byte <= 90 then
+        return string.char(((byte - 65 + shift) % 26) + 65)
+    -- a-z
+    elseif byte >= 97 and byte <= 122 then
+        return string.char(((byte - 97 + shift) % 26) + 97)
+    else
+        return c
+    end
+end
+
+function Secret.caesar_cipher()
+    print("=== Cifra de César (simples) ===")
+    local mode = trim(input("Operação: (e)ncriptar / (d)ecriptar: ")):lower():sub(1,1)
+    local text = input("Texto: ")
+    local shift = tonumber(trim(input("Deslocamento (número, ex 3): "))) or 3
+    if mode == "d" then shift = -shift end
+    local out = {}
+    for i = 1, #text do
+        local c = text:sub(i,i)
+        out[#out+1] = caesar_shift_char(c, shift)
+    end
+    local result = table.concat(out)
+    print("Resultado: " .. result)
+end
+
+-- -----------------------
+-- Table serialization (simples)
+-- -----------------------
+local function serialize_table(tbl, indent, visited)
+    indent = indent or ""
+    visited = visited or {}
+    if visited[tbl] then
+        return '"<cycle>"'
+    end
+    visited[tbl] = true
+    local parts = {"{"}
+    for k, v in pairs(tbl) do
+        local key
+        if type(k) == "string" and k:match("^%a[%w_]*$") then
+            key = k
+        else
+            key = "[" .. tostring(k) .. "]"
+        end
+        local val
+        if type(v) == "table" then
+            val = serialize_table(v, indent .. "  ", visited)
+        elseif type(v) == "string" then
+            val = string.format("%q", v)
+        else
+            val = tostring(v)
+        end
+        table.insert(parts, ("\n%s  %s = %s,"):format(indent, key, val))
+    end
+    table.insert(parts, "\n" .. indent .. "}")
+    return table.concat(parts)
+end
+
+local function save_table_to_file(tbl, path)
+    local f, err = io.open(path, "w")
+    if not f then return false, err end
+    f:write("return " .. serialize_table(tbl) .. "\n")
+    f:close()
+    return true
+end
+
+local function load_table_from_file(path)
+    local f, err = loadfile(path)
+    if not f then return nil, err end
+    local ok, result = pcall(f)
+    if not ok then return nil, result end
+    return result
+end
+
+-- -----------------------
+-- Contacts CRUD (persist)
+-- -----------------------
+local contacts = {}
+local contacts_file = "secret_contacts.lua"
+
+local function load_contacts()
+    local t, err = load_table_from_file(contacts_file)
+    if t then contacts = t else contacts = {} end
+end
+
+local function save_contacts()
+    local ok, err = save_table_to_file(contacts, contacts_file)
+    if not ok then print("Erro ao salvar contatos: " .. (err or "desconhecido")) end
+end
+
+local function list_contacts()
+    print("=== Contatos ===")
+    if not next(contacts) then
+        print("(nenhum contato salvo)")
+        return
+    end
+    for name, phone in pairs(contacts) do
+        print(("- %s : %s"):format(name, phone))
+    end
+end
+
+local function add_contact()
+    local name = trim(input("Nome: "))
+    if name == "" then print("Nome inválido.") return end
+    local phone = trim(input("Telefone: "))
+    contacts[name] = phone
+    save_contacts()
+    print("Contato adicionado/salvo.")
+end
+
+local function remove_contact()
+    local name = trim(input("Nome do contato a remover: "))
+    if contacts[name] then
+        contacts[name] = nil
+        save_contacts()
+        print("Contato removido.")
+    else
+        print("Contato não encontrado.")
+    end
+end
+
+-- -----------------------
+-- Menu principal
+-- -----------------------
+local function show_menu()
+    clear_screen()
+    print("===================================")
+    print("   Secret — Ferramentas em Lua")
+    print("===================================")
+    print("1) Informações do sistema")
+    print("2) Calculadora")
+    print("3) Listar arquivos do diretório")
+    print("4) Ler arquivo")
+    print("5) Escrever arquivo (sobrescrever)")
+    print("6) Anexar a um arquivo")
+    print("7) Gerador de senha")
+    print("8) Cifra de César (criptografar/descriptografar)")
+    print("9) Gerenciar contatos (listar/adicionar/remover)")
+    print("h) Ajuda")
+    print("c) Limpar tela")
+    print("q) Sair")
+    print("-----------------------------------")
+end
+
+local function contacts_menu()
+    while true do
+        print("\n=== Menu de Contatos ===")
+        print("1) Listar contatos")
+        print("2) Adicionar contato")
+        print("3) Remover contato")
+        print("b) Voltar")
+        local choice = trim(input("> "))
+        if choice == "1" then list_contacts(); pause()
+        elseif choice == "2" then add_contact(); pause()
+        elseif choice == "3" then remove_contact(); pause()
+        elseif choice == "b" then break
+        else print("Opção inválida.") end
+    end
+end
+
+local function main_loop()
+    load_contacts()
+    while true do
+        show_menu()
+        local choice = trim(input("\nEscolha uma opção: ")):lower()
+        if choice == "1" then Secret.system_info(); pause()
+        elseif choice == "2" then Secret.calculator(); pause()
+        elseif choice == "3" then list_files(); pause()
+        elseif choice == "4" then read_file(); pause()
+        elseif choice == "5" then write_file(); pause()
+        elseif choice == "6" then append_file(); pause()
+        elseif choice == "7" then Secret.password_generator(); pause()
+        elseif choice == "8" then Secret.caesar_cipher(); pause()
+        elseif choice == "9" then contacts_menu()
+        elseif choice == "h" then
+            print("\nAjuda: Escolha a opção desejada pelo número. Este script salva contatos em '"
+                .. contacts_file .. "' usando uma representação Lua (retorno de tabela).")
+            pause()
+        elseif choice == "c" then clear_screen()
+        elseif choice == "q" then
+            print("Saindo... Até logo.")
+            break
+        else
+            print("Opção inválida. Digite 'h' para ajuda.")
+            pause()
+        end
+    end
+end
+
+-- -----------------------
+-- Inicialização
+-- -----------------------
+local function welcome()
+    clear_screen()
+    print("Bem-vindo ao Secret!")
+    print("Script multi-ferramenta em Lua — versão " .. Secret.version)
+    print("Executando em: " .. os.date("%c"))
+    print("Digite 'h' no menu para ajuda.")
+    pause()
+end
+
+-- run
+welcome()
+main_loop()
+
+-- Fim do arquivo Secret.lua
